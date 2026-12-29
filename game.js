@@ -122,7 +122,8 @@
     hoveredRig: -1,
     selectedRig: -1,
     introHintDismissed: false,
-    heldKeys: new Set()
+    heldKeys: new Set(),
+    surge: { phase: "recovery", timer: 0 } // recovery (6s) -> warning (2.5s) -> active (3s)
   };
 
   function loadSector(index) {
@@ -135,6 +136,7 @@
     state.hoveredRig = -1;
     state.particles = [];
     state.heldKeys.clear();
+    state.surge = { phase: "recovery", timer: 0 };
     state.rigs = def.rigs.map((r, i) => ({
       id: i,
       x: r.x,
@@ -174,6 +176,7 @@
     state.hoveredRig = -1;
     state.particles = [];
     state.heldKeys.clear();
+    state.surge = { phase: "recovery", timer: 0 };
     for (const rig of state.rigs) {
       rig.angleIdx = rig.resetAngleIdx;
       rig.state = rig.resetState;
@@ -345,8 +348,23 @@
       return;
     }
 
+    if (sector.pressureRate > 0) {
+      state.surge.timer += dt;
+      if (state.surge.phase === "recovery" && state.surge.timer >= 6.0) {
+        state.surge.phase = "warning";
+        state.surge.timer = 0;
+      } else if (state.surge.phase === "warning" && state.surge.timer >= 2.5) {
+        state.surge.phase = "active";
+        state.surge.timer = 0;
+      } else if (state.surge.phase === "active" && state.surge.timer >= 3.0) {
+        state.surge.phase = "recovery";
+        state.surge.timer = 0;
+      }
+    }
+
     const unalignedRatio = 1 - alignedCount / state.bridges.length;
-    state.pressure += sector.pressureRate * (0.35 + unalignedRatio * 0.65) * dt;
+    const surgeMultiplier = state.surge.phase === "active" ? 2.2 : 1.0;
+    state.pressure += sector.pressureRate * surgeMultiplier * (0.35 + unalignedRatio * 0.65) * dt;
     if (state.pressure >= 1) {
       state.pressure = 1;
       updateHud();
@@ -525,13 +543,34 @@
   }
 
   function drawDepthGradient() {
-    if (state.pressure <= 0) return;
-    const h = canvas.height * state.pressure * 0.42;
+    if (state.pressure <= 0 && state.surge.phase === "recovery") return;
+    const h = canvas.height * Math.max(state.pressure, state.surge.phase === "active" ? 0.35 : 0.12) * 0.42;
     const grad = ctx.createLinearGradient(0, canvas.height - h, 0, canvas.height);
-    grad.addColorStop(0, "rgba(0, 0, 0, 0)");
-    grad.addColorStop(1, "rgba(2, 6, 14, 0.92)");
+    if (state.surge.phase === "active") {
+      grad.addColorStop(0, "rgba(255, 65, 65, 0)");
+      grad.addColorStop(1, "rgba(120, 12, 22, 0.88)");
+    } else if (state.surge.phase === "warning") {
+      grad.addColorStop(0, "rgba(255, 165, 60, 0)");
+      grad.addColorStop(1, "rgba(95, 45, 10, 0.72)");
+    } else {
+      grad.addColorStop(0, "rgba(0, 0, 0, 0)");
+      grad.addColorStop(1, "rgba(2, 6, 14, 0.92)");
+    }
     ctx.fillStyle = grad;
     ctx.fillRect(0, canvas.height - h, canvas.width, h);
+
+    if (state.surge.phase === "warning" || state.surge.phase === "active") {
+      ctx.save();
+      ctx.font = "700 12px 'Segoe UI', system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = state.surge.phase === "active" ? "#ff7b7b" : "#ffd07b";
+      const msg =
+        state.surge.phase === "active"
+          ? "CRUSHING DEPTH SURGE ACTIVE"
+          : "WARNING: DEPTH SURGE IMMINENT";
+      ctx.fillText(msg, canvas.width * 0.5, canvas.height - 16);
+      ctx.restore();
+    }
   }
 
   function drawIntroHint() {
