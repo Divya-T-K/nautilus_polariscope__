@@ -146,6 +146,7 @@
       b: b.b,
       shape: "capsule",
       thickness: 14,
+      markRadius: 12,
       baseAngle: b.baseAngle,
       aligned: false,
       resetAligned: false,
@@ -583,7 +584,9 @@
   }
 
   function markRevealedBridge(bridge) {
-    if (!bridge || !bridge.aligned || bridge.marked) return false;
+    if (!bridge || bridge.state !== "completed" || !bridge.aligned || bridge.marked) {
+      return false;
+    }
     bridge.marked = true;
     updateHud();
     return true;
@@ -609,7 +612,8 @@
       const my = (rigA.y + rigB.y) * 0.5;
       const dx = pos.x - mx;
       const dy = pos.y - my;
-      if (dx * dx + dy * dy <= 22 * 22) {
+      const hitR = b.markRadius || 12;
+      if (dx * dx + dy * dy <= hitR * hitR) {
         markRevealedBridge(b);
         return;
       }
