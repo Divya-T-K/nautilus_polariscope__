@@ -34,6 +34,7 @@
       pressureRate: 0.022,
       cyclePeriod: 14,
       level2Constraint: { contractionOrthogonal: true },
+      surgeConfig: { recovery: 6.0, warning: 2.5, active: 3.0, multiplier: 2.2 },
       rigs: [
         { x: 210, y: 210, angle: 0 },
         { x: 480, y: 175, angle: 1 },
@@ -348,22 +349,24 @@
       return;
     }
 
-    if (sector.pressureRate > 0) {
+    if (sector.pressureRate > 0 && sector.surgeConfig) {
+      const cfg = sector.surgeConfig;
       state.surge.timer += dt;
-      if (state.surge.phase === "recovery" && state.surge.timer >= 6.0) {
+      if (state.surge.phase === "recovery" && state.surge.timer >= cfg.recovery) {
         state.surge.phase = "warning";
         state.surge.timer = 0;
-      } else if (state.surge.phase === "warning" && state.surge.timer >= 2.5) {
+      } else if (state.surge.phase === "warning" && state.surge.timer >= cfg.warning) {
         state.surge.phase = "active";
         state.surge.timer = 0;
-      } else if (state.surge.phase === "active" && state.surge.timer >= 3.0) {
+      } else if (state.surge.phase === "active" && state.surge.timer >= cfg.active) {
         state.surge.phase = "recovery";
         state.surge.timer = 0;
       }
     }
 
     const unalignedRatio = 1 - alignedCount / state.bridges.length;
-    const surgeMultiplier = state.surge.phase === "active" ? 2.2 : 1.0;
+    const surgeMultiplier =
+      state.surge.phase === "active" && sector.surgeConfig ? sector.surgeConfig.multiplier : 1.0;
     state.pressure += sector.pressureRate * surgeMultiplier * (0.35 + unalignedRatio * 0.65) * dt;
     if (state.pressure >= 1) {
       state.pressure = 1;
