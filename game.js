@@ -33,6 +33,7 @@
       name: "Hadopelagic Gate",
       pressureRate: 0.022,
       cyclePeriod: 14,
+      level2Constraint: { contractionOrthogonal: true },
       rigs: [
         { x: 210, y: 210, angle: 0 },
         { x: 480, y: 175, angle: 1 },
@@ -199,13 +200,30 @@
     return (bridge.baseAngle + shift) % ANGLES.length;
   }
 
+  function isBridgeAligned(bridge, rigA, rigB, req) {
+    const sector = SECTORS[state.sectorIndex];
+    const useOrthogonal =
+      sector.level2Constraint &&
+      sector.level2Constraint.contractionOrthogonal &&
+      state.phase === "contraction";
+
+    if (useOrthogonal) {
+      const ortho = (req + 2) % ANGLES.length;
+      return (
+        (rigA.angleIdx === req && rigB.angleIdx === ortho) ||
+        (rigA.angleIdx === ortho && rigB.angleIdx === req)
+      );
+    }
+    return rigA.angleIdx === req && rigB.angleIdx === req;
+  }
+
   function updateBridgeStates() {
     let alignedCount = 0;
     for (const bridge of state.bridges) {
       const req = getRequiredAngleIdx(bridge);
       const rigA = state.rigs[bridge.a];
       const rigB = state.rigs[bridge.b];
-      bridge.aligned = rigA.angleIdx === req && rigB.angleIdx === req;
+      bridge.aligned = isBridgeAligned(bridge, rigA, rigB, req);
       bridge.state = bridge.aligned ? "completed" : "idle";
       if (bridge.aligned) alignedCount += 1;
     }
