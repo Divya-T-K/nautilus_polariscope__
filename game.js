@@ -149,6 +149,8 @@
       baseAngle: b.baseAngle,
       aligned: false,
       resetAligned: false,
+      marked: false,
+      resetMarked: false,
       state: "idle", // idle | completed
       resetState: "idle",
       glow: 0
@@ -169,6 +171,7 @@
     }
     for (const bridge of state.bridges) {
       bridge.aligned = bridge.resetAligned;
+      bridge.marked = bridge.resetMarked;
       bridge.state = bridge.resetState;
       bridge.glow = 0;
     }
@@ -279,15 +282,18 @@
     state.phase = nextPhase;
 
     const alignedCount = updateBridgeStates();
-    if (state.sectorIndex === 0 && alignedCount === state.bridges.length) {
-      state.introHintDismissed = true;
-    }
+    let markedCount = 0;
     for (const b of state.bridges) {
-      const target = b.aligned ? 1 : 0;
+      if (!b.aligned) b.marked = false;
+      if (b.marked) markedCount += 1;
+      const target = b.marked ? 1 : b.aligned ? 0.65 : 0;
       b.glow += (target - b.glow) * Math.min(1, dt * 8);
     }
+    if (state.sectorIndex === 0 && markedCount === state.bridges.length) {
+      state.introHintDismissed = true;
+    }
 
-    if (alignedCount === state.bridges.length) {
+    if (markedCount === state.bridges.length) {
       if (state.sectorIndex + 1 < SECTORS.length) {
         loadSector(state.sectorIndex + 1);
       } else {
@@ -386,13 +392,27 @@
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Midpoint target polarization indicator
+      // Midpoint target polarization / mark indicator
       const mx = (rigA.x + rigB.x) * 0.5;
       const my = (rigA.y + rigB.y) * 0.5;
       ctx.translate(mx, my);
-      ctx.rotate((reqAngle * Math.PI) / 180);
-      ctx.fillStyle = b.aligned ? "#72ffe3" : "rgba(180, 230, 255, 0.55)";
-      ctx.fillRect(-10, -2, 20, 4);
+      if (b.marked) {
+        ctx.beginPath();
+        ctx.arc(0, 0, 10, 0, Math.PI * 2);
+        ctx.fillStyle = "#72ffe3";
+        ctx.fill();
+        ctx.strokeStyle = "#03131f";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(-4, 0);
+        ctx.lineTo(-1, 3);
+        ctx.lineTo(5, -4);
+        ctx.stroke();
+      } else {
+        ctx.rotate((reqAngle * Math.PI) / 180);
+        ctx.fillStyle = b.aligned ? "#ffd76e" : "rgba(180, 230, 255, 0.55)";
+        ctx.fillRect(-10, -2, 20, 4);
+      }
       ctx.restore();
     }
   }
@@ -562,6 +582,13 @@
     selectRig(next);
   }
 
+  function markRevealedBridge(bridge) {
+    if (!bridge || !bridge.aligned || bridge.marked) return false;
+    bridge.marked = true;
+    updateHud();
+    return true;
+  }
+
   canvas.addEventListener("click", (evt) => {
     if (state.mode !== "playing") return;
     const pos = getCanvasCoords(evt);
@@ -571,7 +598,20 @@
       if (dx * dx + dy * dy <= rig.radius * rig.radius) {
         selectRig(rig.id);
         rotateSelectedRig();
-        break;
+        return;
+      }
+    }
+    for (const b of state.bridges) {
+      if (!b.aligned || b.marked) continue;
+      const rigA = state.rigs[b.a];
+      const rigB = state.rigs[b.b];
+      const mx = (rigA.x + rigB.x) * 0.5;
+      const my = (rigA.y + rigB.y) * 0.5;
+      const dx = pos.x - mx;
+      const dy = pos.y - my;
+      if (dx * dx + dy * dy <= 22 * 22) {
+        markRevealedBridge(b);
+        return;
       }
     }
   });
@@ -591,6 +631,12 @@
     } else if (key === "arrowleft" || key === "a") {
       evt.preventDefault();
       cycleSelectedRig(-1);
+    } else if (key === "m") {
+      evt.preventDefault();
+      const targetBridge = state.bridges.find(
+        (b) => b.aligned && !b.marked && (state.selectedRig < 0 || b.a === state.selectedRig || b.b === state.selectedRig)
+      );
+      markRevealedBridge(targetBridge);
     } else if (key === "r") {
       evt.preventDefault();
       resetSector();
