@@ -334,7 +334,7 @@
       (won
         ? "All abyssal polariscope sectors stabilized. Photoelastic stress lines held across every thermal cycle."
         : "Depth gradients overwhelmed the unaligned bridges before the route could be locked.");
-    startBtn.textContent = "DIVE AGAIN";
+    startBtn.textContent = "PLAY AGAIN";
     if (won && state.sectorIndex === 0 && SECTORS.length > 1) {
       nextBtn.classList.remove("hidden");
     } else {
