@@ -11,6 +11,7 @@
   const hudSector = document.getElementById("hud-sector");
   const hudPhase = document.getElementById("hud-phase");
   const hudBridges = document.getElementById("hud-bridges");
+  const hudTime = document.getElementById("hud-time");
   const hudPressure = document.getElementById("hud-pressure");
 
   const ANGLES = [0, 45, 90, 135];
@@ -216,10 +217,13 @@
   }
 
   function updateHud() {
-    const aligned = state.bridges.filter((b) => b.aligned).length;
+    const marked = state.bridges.filter((b) => b.marked).length;
+    const sector = SECTORS[state.sectorIndex];
     hudSector.textContent = `${state.sectorIndex + 1} / ${SECTORS.length}`;
-    hudBridges.textContent = `${aligned} / ${state.bridges.length}`;
-    hudPressure.textContent = `${Math.min(100, Math.round(state.pressure * 100))}%`;
+    hudBridges.textContent = `${marked} / ${state.bridges.length}`;
+    hudTime.textContent = `${state.time.toFixed(1)}s`;
+    hudPressure.textContent =
+      sector.pressureRate === 0 ? "INACTIVE" : `${Math.min(100, Math.round(state.pressure * 100))}%`;
 
     if (state.phase === "expansion") {
       hudPhase.textContent = "EXPANSION";
@@ -295,6 +299,7 @@
     }
 
     if (markedCount === state.bridges.length) {
+      updateHud();
       if (state.sectorIndex + 1 < SECTORS.length) {
         loadSector(state.sectorIndex + 1);
       } else {
