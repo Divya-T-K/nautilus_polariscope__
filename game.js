@@ -6,6 +6,7 @@
   const overlayTitle = document.getElementById("overlay-title");
   const overlayDesc = document.getElementById("overlay-desc");
   const startBtn = document.getElementById("start-btn");
+  const retryBtn = document.getElementById("retry-btn");
 
   const hudSector = document.getElementById("hud-sector");
   const hudPhase = document.getElementById("hud-phase");
@@ -98,10 +99,10 @@
     bridges: [],
     particles: [],
     vents: [
-      { x: 140, y: 585, phase: 0.2 },
-      { x: 360, y: 590, phase: 1.7 },
-      { x: 590, y: 588, phase: 3.1 },
-      { x: 820, y: 584, phase: 4.5 }
+      { x: 140, y: 525, phase: 0.2 },
+      { x: 360, y: 530, phase: 1.7 },
+      { x: 590, y: 528, phase: 3.1 },
+      { x: 820, y: 524, phase: 4.5 }
     ],
     hoveredRig: -1
   };
@@ -427,6 +428,15 @@
   });
 
   startBtn.addEventListener("click", startGame);
+  retryBtn.addEventListener("click", () => {
+    if (state.mode === "menu") {
+      startGame();
+      return;
+    }
+    loadSector(state.sectorIndex);
+    state.mode = "playing";
+    overlay.classList.remove("visible");
+  });
 
   loadSector(0);
   requestAnimationFrame(loop);

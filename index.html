@@ -7,8 +7,9 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div id="game-shell">
-    <canvas id="gameCanvas" width="960" height="600"></canvas>
+  <div id="app-layout">
+    <div id="game-shell">
+      <canvas id="gameCanvas" width="960" height="540"></canvas>
 
     <div id="hud-top">
       <div class="hud-pill">
@@ -45,6 +46,14 @@
         <button id="start-btn" type="button">INITIATE DIVE</button>
       </div>
     </div>
+    </div>
+
+    <footer id="control-bar">
+      <p id="instructions-bar">
+        <strong>Controls:</strong> Click any ballast rig to rotate its cross-filter 45°. Align both ends of a transparent bridge to highlight stress lines before depth pressure seals the trench.
+      </p>
+      <button id="retry-btn" type="button">RETRY</button>
+    </footer>
   </div>
 
   <script src="game.js"></script>
