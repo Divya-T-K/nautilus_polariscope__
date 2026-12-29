@@ -16,6 +16,10 @@
   const hudPressure = document.getElementById("hud-pressure");
 
   const ANGLES = [0, 45, 90, 135];
+  const prefersReducedMotion =
+    typeof window !== "undefined" &&
+    window.matchMedia &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const SECTORS = [
     {
       name: "Intro: Two-Node Polariscope",
@@ -145,10 +149,12 @@
       shape: "circle",
       radius: 26,
       angleIdx: r.angle,
+      displayAngle: ANGLES[r.angle],
       resetAngleIdx: r.angle,
       state: "idle", // idle | selected | completed
       resetState: "idle",
-      pulse: 0
+      pulse: 0,
+      invalidCue: 0
     }));
     state.bridges = def.bridges.map((b) => ({
       a: b.a,
@@ -180,8 +186,10 @@
     state.surge = { phase: "recovery", timer: 0 };
     for (const rig of state.rigs) {
       rig.angleIdx = rig.resetAngleIdx;
+      rig.displayAngle = ANGLES[rig.resetAngleIdx];
       rig.state = rig.resetState;
       rig.pulse = 0;
+      rig.invalidCue = 0;
     }
     for (const bridge of state.bridges) {
       bridge.aligned = bridge.resetAligned;
@@ -264,6 +272,7 @@
   }
 
   function showEndOverlay(won, reason) {
+    if (state.mode !== "playing") return;
     state.mode = won ? "won" : "lost";
     overlayTitle.textContent = won ? "TRENCH ROUTE SECURED" : "CRUSHING DEPTH REACHED";
     overlayDesc.innerHTML =
@@ -310,6 +319,16 @@
 
     for (const rig of state.rigs) {
       if (rig.pulse > 0) rig.pulse = Math.max(0, rig.pulse - dt * 3);
+      if (rig.invalidCue > 0) rig.invalidCue = Math.max(0, rig.invalidCue - dt * 3.5);
+      const targetAngle = ANGLES[rig.angleIdx];
+      if (prefersReducedMotion) {
+        rig.displayAngle = targetAngle;
+      } else {
+        let diff = targetAngle - rig.displayAngle;
+        if (diff < -90) diff += 180;
+        if (diff > 90) diff -= 180;
+        rig.displayAngle += diff * Math.min(1, dt * 16);
+      }
     }
 
     if (state.mode !== "playing") return;
@@ -334,7 +353,7 @@
       state.introHintDismissed = true;
     }
 
-    if (markedCount === state.bridges.length) {
+    if (markedCount === state.bridges.length && state.pressure < 1) {
       updateHud();
       if (state.sectorIndex === 0) {
         showEndOverlay(
@@ -371,7 +390,11 @@
     if (state.pressure >= 1) {
       state.pressure = 1;
       updateHud();
-      showEndOverlay(false);
+      const reason =
+        state.surge.phase === "active"
+          ? `Crushing depth surge reached 100% with ${markedCount} of ${state.bridges.length} bridges marked.`
+          : `Crushing depth gradient reached 100% with ${markedCount} of ${state.bridges.length} bridges marked.`;
+      showEndOverlay(false, reason);
       return;
     }
 
@@ -484,13 +507,23 @@
   function drawRigs() {
     for (const rig of state.rigs) {
       const isHover = state.hoveredRig === rig.id;
-      const radius = rig.radius + rig.pulse * 5;
+      const radius = rig.radius + (prefersReducedMotion ? 0 : rig.pulse * 5);
+      const shakeX =
+        !prefersReducedMotion && rig.invalidCue > 0
+          ? Math.sin(rig.invalidCue * Math.PI * 6) * 4 * rig.invalidCue
+          : 0;
 
       ctx.save();
-      ctx.translate(rig.x, rig.y);
+      ctx.translate(rig.x + shakeX, rig.y);
 
-      // Distinct outer halo for selected / completed states
-      if (rig.state === "selected") {
+      // Distinct invalid-action cue or success/selected outline
+      if (rig.invalidCue > 0) {
+        ctx.beginPath();
+        ctx.arc(0, 0, radius + 6, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(255, 107, 107, ${rig.invalidCue.toFixed(2)})`;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      } else if (rig.state === "selected") {
         ctx.beginPath();
         ctx.arc(0, 0, radius + 6, 0, Math.PI * 2);
         ctx.strokeStyle = "rgba(255, 215, 110, 0.85)";
@@ -525,8 +558,8 @@
               : "rgba(105, 215, 255, 0.55)";
       ctx.stroke();
 
-      // Rotatable cross-filter lens
-      ctx.rotate((ANGLES[rig.angleIdx] * Math.PI) / 180);
+      // Rotatable cross-filter lens (animated displayAngle)
+      ctx.rotate((rig.displayAngle * Math.PI) / 180);
       ctx.strokeStyle = "#68e8ff";
       ctx.lineWidth = 4;
       ctx.beginPath();
@@ -732,7 +765,9 @@
       const targetBridge = state.bridges.find(
         (b) => b.aligned && !b.marked && (state.selectedRig < 0 || b.a === state.selectedRig || b.b === state.selectedRig)
       );
-      markRevealedBridge(targetBridge);
+      if (!markRevealedBridge(targetBridge) && state.selectedRig >= 0) {
+        state.rigs[state.selectedRig].invalidCue = 1;
+      }
     }
   });
 
