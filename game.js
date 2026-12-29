@@ -118,7 +118,8 @@
     ],
     hoveredRig: -1,
     selectedRig: -1,
-    introHintDismissed: false
+    introHintDismissed: false,
+    heldKeys: new Set()
   };
 
   function loadSector(index) {
@@ -342,28 +343,39 @@
     }
   }
 
+  function getAlignmentContrast(rig, reqIdx) {
+    const diff = Math.abs(rig.angleIdx - reqIdx);
+    const steps = Math.min(diff, ANGLES.length - diff);
+    if (steps === 0) return 1;
+    if (steps === 1) return 0.55;
+    return 0.2;
+  }
+
   function drawBridges() {
     for (const b of state.bridges) {
       const rigA = state.rigs[b.a];
       const rigB = state.rigs[b.b];
-      const reqAngle = ANGLES[getRequiredAngleIdx(b)];
+      const reqIdx = getRequiredAngleIdx(b);
+      const reqAngle = ANGLES[reqIdx];
+      const contrast =
+        (getAlignmentContrast(rigA, reqIdx) + getAlignmentContrast(rigB, reqIdx)) * 0.5;
 
       // Transparent bridge casing
       ctx.save();
       ctx.lineCap = "round";
-      ctx.strokeStyle = "rgba(120, 210, 255, 0.18)";
-      ctx.lineWidth = 14;
+      ctx.strokeStyle = `rgba(120, 210, 255, ${(0.12 + contrast * 0.16).toFixed(2)})`;
+      ctx.lineWidth = b.thickness || 14;
       ctx.beginPath();
       ctx.moveTo(rigA.x, rigA.y);
       ctx.lineTo(rigB.x, rigB.y);
       ctx.stroke();
 
-      // Photoelastic stress lines
+      // Photoelastic stress lines (contrast varies with angular alignment)
       const stressColor = b.aligned
-        ? "rgba(110, 255, 225, 0.95)"
+        ? "rgba(114, 255, 227, 0.96)"
         : state.phase === "expansion"
-          ? "rgba(255, 165, 80, 0.45)"
-          : "rgba(90, 195, 255, 0.45)";
+          ? `rgba(255, 165, 80, ${(0.2 + contrast * 0.65).toFixed(2)})`
+          : `rgba(90, 195, 255, ${(0.2 + contrast * 0.65).toFixed(2)})`;
 
       ctx.strokeStyle = stressColor;
       ctx.lineWidth = b.aligned ? 4 : 2;
@@ -525,6 +537,31 @@
     state.hoveredRig = found;
   });
 
+  function selectRig(rigId) {
+    state.selectedRig = rigId;
+    updateBridgeStates();
+    updateHud();
+  }
+
+  function rotateSelectedRig() {
+    if (state.mode !== "playing" || state.rigs.length === 0) return;
+    if (state.selectedRig < 0 || state.selectedRig >= state.rigs.length) {
+      state.selectedRig = 0;
+    }
+    const rig = state.rigs[state.selectedRig];
+    rig.angleIdx = (rig.angleIdx + 1) % ANGLES.length;
+    rig.pulse = 1;
+    updateBridgeStates();
+    updateHud();
+  }
+
+  function cycleSelectedRig(dir) {
+    if (state.mode !== "playing" || state.rigs.length === 0) return;
+    const base = state.selectedRig < 0 ? 0 : state.selectedRig;
+    const next = (base + dir + state.rigs.length) % state.rigs.length;
+    selectRig(next);
+  }
+
   canvas.addEventListener("click", (evt) => {
     if (state.mode !== "playing") return;
     const pos = getCanvasCoords(evt);
@@ -532,14 +569,40 @@
       const dx = pos.x - rig.x;
       const dy = pos.y - rig.y;
       if (dx * dx + dy * dy <= rig.radius * rig.radius) {
-        state.selectedRig = rig.id;
-        rig.angleIdx = (rig.angleIdx + 1) % ANGLES.length;
-        rig.pulse = 1;
-        updateBridgeStates();
-        updateHud();
+        selectRig(rig.id);
+        rotateSelectedRig();
         break;
       }
     }
+  });
+
+  window.addEventListener("keydown", (evt) => {
+    if (evt.repeat) return;
+    const key = evt.key.toLowerCase();
+    state.heldKeys.add(key);
+
+    if (state.mode !== "playing") return;
+    if (key === " " || key === "e" || key === "enter") {
+      evt.preventDefault();
+      rotateSelectedRig();
+    } else if (key === "arrowright" || key === "d") {
+      evt.preventDefault();
+      cycleSelectedRig(1);
+    } else if (key === "arrowleft" || key === "a") {
+      evt.preventDefault();
+      cycleSelectedRig(-1);
+    } else if (key === "r") {
+      evt.preventDefault();
+      resetSector();
+    }
+  });
+
+  window.addEventListener("keyup", (evt) => {
+    state.heldKeys.delete(evt.key.toLowerCase());
+  });
+
+  window.addEventListener("blur", () => {
+    state.heldKeys.clear();
   });
 
   startBtn.addEventListener("click", startGame);
