@@ -117,6 +117,7 @@
       { x: 820, y: 524, phase: 4.5 }
     ],
     hoveredRig: -1,
+    selectedRig: -1,
     introHintDismissed: false
   };
 
@@ -125,20 +126,51 @@
     state.sectorIndex = index;
     state.pressure = 0;
     state.time = 0;
+    state.phase = "expansion";
+    state.selectedRig = -1;
     state.rigs = def.rigs.map((r, i) => ({
       id: i,
       x: r.x,
       y: r.y,
+      shape: "circle",
+      radius: 26,
       angleIdx: r.angle,
+      resetAngleIdx: r.angle,
+      state: "idle", // idle | selected | completed
+      resetState: "idle",
       pulse: 0
     }));
     state.bridges = def.bridges.map((b) => ({
       a: b.a,
       b: b.b,
+      shape: "capsule",
+      thickness: 14,
       baseAngle: b.baseAngle,
       aligned: false,
+      resetAligned: false,
+      state: "idle", // idle | completed
+      resetState: "idle",
       glow: 0
     }));
+    updateBridgeStates();
+    updateHud();
+  }
+
+  function resetSector() {
+    state.pressure = 0;
+    state.time = 0;
+    state.phase = "expansion";
+    state.selectedRig = -1;
+    for (const rig of state.rigs) {
+      rig.angleIdx = rig.resetAngleIdx;
+      rig.state = rig.resetState;
+      rig.pulse = 0;
+    }
+    for (const bridge of state.bridges) {
+      bridge.aligned = bridge.resetAligned;
+      bridge.state = bridge.resetState;
+      bridge.glow = 0;
+    }
     updateBridgeStates();
     updateHud();
   }
@@ -161,7 +193,19 @@
       const rigA = state.rigs[bridge.a];
       const rigB = state.rigs[bridge.b];
       bridge.aligned = rigA.angleIdx === req && rigB.angleIdx === req;
+      bridge.state = bridge.aligned ? "completed" : "idle";
       if (bridge.aligned) alignedCount += 1;
+    }
+    for (const rig of state.rigs) {
+      const connected = state.bridges.filter((b) => b.a === rig.id || b.b === rig.id);
+      const allDone = connected.length > 0 && connected.every((b) => b.aligned);
+      if (allDone) {
+        rig.state = "completed";
+      } else if (state.selectedRig === rig.id) {
+        rig.state = "selected";
+      } else {
+        rig.state = "idle";
+      }
     }
     return alignedCount;
   }
@@ -344,18 +388,45 @@
   function drawRigs() {
     for (const rig of state.rigs) {
       const isHover = state.hoveredRig === rig.id;
-      const radius = 26 + rig.pulse * 5;
+      const radius = rig.radius + rig.pulse * 5;
 
       ctx.save();
       ctx.translate(rig.x, rig.y);
 
+      // Distinct outer halo for selected / completed states
+      if (rig.state === "selected") {
+        ctx.beginPath();
+        ctx.arc(0, 0, radius + 6, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(255, 215, 110, 0.85)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      } else if (rig.state === "completed") {
+        ctx.beginPath();
+        ctx.arc(0, 0, radius + 5, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(114, 255, 227, 0.65)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
       // Outer ballast ring
       ctx.beginPath();
       ctx.arc(0, 0, radius, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(8, 28, 44, 0.92)";
+      ctx.fillStyle =
+        rig.state === "completed"
+          ? "rgba(10, 48, 52, 0.94)"
+          : rig.state === "selected"
+            ? "rgba(18, 44, 66, 0.96)"
+            : "rgba(8, 28, 44, 0.92)";
       ctx.fill();
-      ctx.lineWidth = isHover ? 3 : 2;
-      ctx.strokeStyle = isHover ? "#8ef0ff" : "rgba(105, 215, 255, 0.55)";
+      ctx.lineWidth = rig.state === "selected" || isHover ? 3 : 2;
+      ctx.strokeStyle =
+        rig.state === "completed"
+          ? "#72ffe3"
+          : rig.state === "selected"
+            ? "#ffd76e"
+            : isHover
+              ? "#8ef0ff"
+              : "rgba(105, 215, 255, 0.55)";
       ctx.stroke();
 
       // Rotatable cross-filter lens
@@ -460,7 +531,8 @@
     for (const rig of state.rigs) {
       const dx = pos.x - rig.x;
       const dy = pos.y - rig.y;
-      if (dx * dx + dy * dy <= 30 * 30) {
+      if (dx * dx + dy * dy <= rig.radius * rig.radius) {
+        state.selectedRig = rig.id;
         rig.angleIdx = (rig.angleIdx + 1) % ANGLES.length;
         rig.pulse = 1;
         updateBridgeStates();
@@ -476,7 +548,7 @@
       startGame();
       return;
     }
-    loadSector(state.sectorIndex);
+    resetSector();
     state.mode = "playing";
     overlay.classList.remove("visible");
   });
