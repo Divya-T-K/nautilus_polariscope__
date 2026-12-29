@@ -1,0 +1,433 @@
+(() => {
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+
+  const overlay = document.getElementById("overlay");
+  const overlayTitle = document.getElementById("overlay-title");
+  const overlayDesc = document.getElementById("overlay-desc");
+  const startBtn = document.getElementById("start-btn");
+
+  const hudSector = document.getElementById("hud-sector");
+  const hudPhase = document.getElementById("hud-phase");
+  const hudBridges = document.getElementById("hud-bridges");
+  const hudPressure = document.getElementById("hud-pressure");
+
+  const ANGLES = [0, 45, 90, 135];
+  const SECTORS = [
+    {
+      name: "Hadopelagic Gate",
+      pressureRate: 0.022,
+      cyclePeriod: 14,
+      rigs: [
+        { x: 210, y: 210, angle: 0 },
+        { x: 480, y: 175, angle: 1 },
+        { x: 750, y: 215, angle: 2 },
+        { x: 280, y: 420, angle: 3 },
+        { x: 680, y: 420, angle: 0 }
+      ],
+      bridges: [
+        { a: 0, b: 1, baseAngle: 0 },
+        { a: 1, b: 2, baseAngle: 1 },
+        { a: 0, b: 3, baseAngle: 2 },
+        { a: 1, b: 3, baseAngle: 1 },
+        { a: 1, b: 4, baseAngle: 3 },
+        { a: 2, b: 4, baseAngle: 0 },
+        { a: 3, b: 4, baseAngle: 2 }
+      ]
+    },
+    {
+      name: "Sulfur Vent Rift",
+      pressureRate: 0.028,
+      cyclePeriod: 12,
+      rigs: [
+        { x: 180, y: 190, angle: 1 },
+        { x: 420, y: 150, angle: 2 },
+        { x: 660, y: 175, angle: 0 },
+        { x: 800, y: 315, angle: 3 },
+        { x: 520, y: 445, angle: 1 },
+        { x: 240, y: 430, angle: 2 }
+      ],
+      bridges: [
+        { a: 0, b: 1, baseAngle: 1 },
+        { a: 1, b: 2, baseAngle: 2 },
+        { a: 2, b: 3, baseAngle: 0 },
+        { a: 3, b: 4, baseAngle: 3 },
+        { a: 4, b: 5, baseAngle: 1 },
+        { a: 5, b: 0, baseAngle: 2 },
+        { a: 1, b: 4, baseAngle: 0 },
+        { a: 2, b: 5, baseAngle: 3 }
+      ]
+    },
+    {
+      name: "Abyssal Crush Core",
+      pressureRate: 0.034,
+      cyclePeriod: 10,
+      rigs: [
+        { x: 170, y: 300, angle: 0 },
+        { x: 340, y: 165, angle: 2 },
+        { x: 620, y: 165, angle: 1 },
+        { x: 790, y: 300, angle: 3 },
+        { x: 620, y: 445, angle: 0 },
+        { x: 340, y: 445, angle: 2 },
+        { x: 480, y: 305, angle: 1 }
+      ],
+      bridges: [
+        { a: 0, b: 1, baseAngle: 0 },
+        { a: 1, b: 2, baseAngle: 2 },
+        { a: 2, b: 3, baseAngle: 1 },
+        { a: 3, b: 4, baseAngle: 3 },
+        { a: 4, b: 5, baseAngle: 0 },
+        { a: 5, b: 0, baseAngle: 2 },
+        { a: 6, b: 1, baseAngle: 1 },
+        { a: 6, b: 2, baseAngle: 3 },
+        { a: 6, b: 4, baseAngle: 0 },
+        { a: 6, b: 5, baseAngle: 2 }
+      ]
+    }
+  ];
+
+  const state = {
+    mode: "menu", // menu | playing | won | lost
+    sectorIndex: 0,
+    time: 0,
+    lastTs: 0,
+    pressure: 0,
+    phase: "expansion", // expansion | contraction
+    phaseProgress: 0,
+    rigs: [],
+    bridges: [],
+    particles: [],
+    vents: [
+      { x: 140, y: 585, phase: 0.2 },
+      { x: 360, y: 590, phase: 1.7 },
+      { x: 590, y: 588, phase: 3.1 },
+      { x: 820, y: 584, phase: 4.5 }
+    ],
+    hoveredRig: -1
+  };
+
+  function loadSector(index) {
+    const def = SECTORS[index];
+    state.sectorIndex = index;
+    state.pressure = 0;
+    state.time = 0;
+    state.rigs = def.rigs.map((r, i) => ({
+      id: i,
+      x: r.x,
+      y: r.y,
+      angleIdx: r.angle,
+      pulse: 0
+    }));
+    state.bridges = def.bridges.map((b) => ({
+      a: b.a,
+      b: b.b,
+      baseAngle: b.baseAngle,
+      aligned: false,
+      glow: 0
+    }));
+    updateBridgeStates();
+    updateHud();
+  }
+
+  function startGame() {
+    loadSector(0);
+    state.mode = "playing";
+    overlay.classList.remove("visible");
+  }
+
+  function getRequiredAngleIdx(bridge) {
+    const shift = state.phase === "expansion" ? 0 : 2; // 90 deg shift between phases
+    return (bridge.baseAngle + shift) % ANGLES.length;
+  }
+
+  function updateBridgeStates() {
+    let alignedCount = 0;
+    for (const bridge of state.bridges) {
+      const req = getRequiredAngleIdx(bridge);
+      const rigA = state.rigs[bridge.a];
+      const rigB = state.rigs[bridge.b];
+      bridge.aligned = rigA.angleIdx === req && rigB.angleIdx === req;
+      if (bridge.aligned) alignedCount += 1;
+    }
+    return alignedCount;
+  }
+
+  function updateHud() {
+    const aligned = state.bridges.filter((b) => b.aligned).length;
+    hudSector.textContent = `${state.sectorIndex + 1} / ${SECTORS.length}`;
+    hudBridges.textContent = `${aligned} / ${state.bridges.length}`;
+    hudPressure.textContent = `${Math.min(100, Math.round(state.pressure * 100))}%`;
+
+    if (state.phase === "expansion") {
+      hudPhase.textContent = "EXPANSION";
+      hudPhase.className = "value phase-expansion";
+    } else {
+      hudPhase.textContent = "CONTRACTION";
+      hudPhase.className = "value phase-contraction";
+    }
+  }
+
+  function showEndOverlay(won) {
+    state.mode = won ? "won" : "lost";
+    overlayTitle.textContent = won ? "TRENCH ROUTE SECURED" : "CRUSHING DEPTH REACHED";
+    overlayDesc.innerHTML = won
+      ? "All abyssal polariscope sectors stabilized. Photoelastic stress lines held across every thermal cycle."
+      : "Depth gradients overwhelmed the unaligned bridges before the route could be locked.";
+    startBtn.textContent = "DIVE AGAIN";
+    overlay.classList.add("visible");
+  }
+
+  function spawnBubble(x, y) {
+    state.particles.push({
+      x,
+      y,
+      vx: (Math.random() - 0.5) * 14,
+      vy: -24 - Math.random() * 26,
+      r: 1.5 + Math.random() * 2.5,
+      alpha: 0.65
+    });
+  }
+
+  function update(dt) {
+    for (const v of state.vents) {
+      if (Math.random() < dt * 2.5) {
+        spawnBubble(v.x + (Math.random() - 0.5) * 20, v.y);
+      }
+    }
+
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const p = state.particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.alpha -= dt * 0.14;
+      if (p.alpha <= 0 || p.y < 0) {
+        state.particles.splice(i, 1);
+      }
+    }
+
+    for (const rig of state.rigs) {
+      if (rig.pulse > 0) rig.pulse = Math.max(0, rig.pulse - dt * 3);
+    }
+
+    if (state.mode !== "playing") return;
+
+    const sector = SECTORS[state.sectorIndex];
+    state.time += dt;
+
+    const cyclePos = (state.time % sector.cyclePeriod) / sector.cyclePeriod;
+    const nextPhase = cyclePos < 0.5 ? "expansion" : "contraction";
+    state.phaseProgress = cyclePos < 0.5 ? cyclePos * 2 : (cyclePos - 0.5) * 2;
+    state.phase = nextPhase;
+
+    const alignedCount = updateBridgeStates();
+    for (const b of state.bridges) {
+      const target = b.aligned ? 1 : 0;
+      b.glow += (target - b.glow) * Math.min(1, dt * 8);
+    }
+
+    if (alignedCount === state.bridges.length) {
+      if (state.sectorIndex + 1 < SECTORS.length) {
+        loadSector(state.sectorIndex + 1);
+      } else {
+        showEndOverlay(true);
+      }
+      return;
+    }
+
+    const unalignedRatio = 1 - alignedCount / state.bridges.length;
+    state.pressure += sector.pressureRate * (0.35 + unalignedRatio * 0.65) * dt;
+    if (state.pressure >= 1) {
+      state.pressure = 1;
+      updateHud();
+      showEndOverlay(false);
+      return;
+    }
+
+    updateHud();
+  }
+
+  function drawBackground() {
+    const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+    if (state.phase === "expansion") {
+      grad.addColorStop(0, "#061523");
+      grad.addColorStop(0.65, "#081f2c");
+      grad.addColorStop(1, "#161922");
+    } else {
+      grad.addColorStop(0, "#03101d");
+      grad.addColorStop(0.65, "#05192a");
+      grad.addColorStop(1, "#040d18");
+    }
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Abyssal trench vents
+    for (const v of state.vents) {
+      const glow = ctx.createRadialGradient(v.x, v.y, 4, v.x, v.y, 90);
+      const color = state.phase === "expansion" ? "rgba(255, 145, 60, 0.24)" : "rgba(70, 200, 255, 0.16)";
+      glow.addColorStop(0, color);
+      glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(v.x, v.y, 90, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Bubbles
+    for (const p of state.particles) {
+      ctx.fillStyle = `rgba(155, 230, 255, ${p.alpha.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawBridges() {
+    for (const b of state.bridges) {
+      const rigA = state.rigs[b.a];
+      const rigB = state.rigs[b.b];
+      const reqAngle = ANGLES[getRequiredAngleIdx(b)];
+
+      // Transparent bridge casing
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.strokeStyle = "rgba(120, 210, 255, 0.18)";
+      ctx.lineWidth = 14;
+      ctx.beginPath();
+      ctx.moveTo(rigA.x, rigA.y);
+      ctx.lineTo(rigB.x, rigB.y);
+      ctx.stroke();
+
+      // Photoelastic stress lines
+      const stressColor = b.aligned
+        ? "rgba(110, 255, 225, 0.95)"
+        : state.phase === "expansion"
+          ? "rgba(255, 165, 80, 0.45)"
+          : "rgba(90, 195, 255, 0.45)";
+
+      ctx.strokeStyle = stressColor;
+      ctx.lineWidth = b.aligned ? 4 : 2;
+      if (!b.aligned) ctx.setLineDash([7, 7]);
+      ctx.beginPath();
+      ctx.moveTo(rigA.x, rigA.y);
+      ctx.lineTo(rigB.x, rigB.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Midpoint target polarization indicator
+      const mx = (rigA.x + rigB.x) * 0.5;
+      const my = (rigA.y + rigB.y) * 0.5;
+      ctx.translate(mx, my);
+      ctx.rotate((reqAngle * Math.PI) / 180);
+      ctx.fillStyle = b.aligned ? "#72ffe3" : "rgba(180, 230, 255, 0.55)";
+      ctx.fillRect(-10, -2, 20, 4);
+      ctx.restore();
+    }
+  }
+
+  function drawRigs() {
+    for (const rig of state.rigs) {
+      const isHover = state.hoveredRig === rig.id;
+      const radius = 26 + rig.pulse * 5;
+
+      ctx.save();
+      ctx.translate(rig.x, rig.y);
+
+      // Outer ballast ring
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(8, 28, 44, 0.92)";
+      ctx.fill();
+      ctx.lineWidth = isHover ? 3 : 2;
+      ctx.strokeStyle = isHover ? "#8ef0ff" : "rgba(105, 215, 255, 0.55)";
+      ctx.stroke();
+
+      // Rotatable cross-filter lens
+      ctx.rotate((ANGLES[rig.angleIdx] * Math.PI) / 180);
+      ctx.strokeStyle = "#68e8ff";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(-16, 0);
+      ctx.lineTo(16, 0);
+      ctx.stroke();
+
+      ctx.strokeStyle = "rgba(255, 195, 110, 0.7)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -10);
+      ctx.lineTo(0, 10);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+  }
+
+  function drawDepthGradient() {
+    if (state.pressure <= 0) return;
+    const h = canvas.height * state.pressure * 0.42;
+    const grad = ctx.createLinearGradient(0, canvas.height - h, 0, canvas.height);
+    grad.addColorStop(0, "rgba(0, 0, 0, 0)");
+    grad.addColorStop(1, "rgba(2, 6, 14, 0.92)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, canvas.height - h, canvas.width, h);
+  }
+
+  function render() {
+    drawBackground();
+    drawBridges();
+    drawRigs();
+    drawDepthGradient();
+  }
+
+  function loop(ts) {
+    if (!state.lastTs) state.lastTs = ts;
+    const dt = Math.min(0.05, (ts - state.lastTs) / 1000);
+    state.lastTs = ts;
+
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  function getCanvasCoords(evt) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: ((evt.clientX - rect.left) / rect.width) * canvas.width,
+      y: ((evt.clientY - rect.top) / rect.height) * canvas.height
+    };
+  }
+
+  canvas.addEventListener("mousemove", (evt) => {
+    const pos = getCanvasCoords(evt);
+    let found = -1;
+    for (const rig of state.rigs) {
+      const dx = pos.x - rig.x;
+      const dy = pos.y - rig.y;
+      if (dx * dx + dy * dy <= 30 * 30) {
+        found = rig.id;
+        break;
+      }
+    }
+    state.hoveredRig = found;
+  });
+
+  canvas.addEventListener("click", (evt) => {
+    if (state.mode !== "playing") return;
+    const pos = getCanvasCoords(evt);
+    for (const rig of state.rigs) {
+      const dx = pos.x - rig.x;
+      const dy = pos.y - rig.y;
+      if (dx * dx + dy * dy <= 30 * 30) {
+        rig.angleIdx = (rig.angleIdx + 1) % ANGLES.length;
+        rig.pulse = 1;
+        updateBridgeStates();
+        updateHud();
+        break;
+      }
+    }
+  });
+
+  startBtn.addEventListener("click", startGame);
+
+  loadSector(0);
+  requestAnimationFrame(loop);
+})();

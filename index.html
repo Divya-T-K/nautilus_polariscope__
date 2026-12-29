@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nautilus Polariscope — Abyssal Trench Logic</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="game-shell">
+    <canvas id="gameCanvas" width="960" height="600"></canvas>
+
+    <div id="hud-top">
+      <div class="hud-pill">
+        <span class="label">SECTOR</span>
+        <span id="hud-sector" class="value">1 / 3</span>
+      </div>
+      <div class="hud-pill">
+        <span class="label">PHASE</span>
+        <span id="hud-phase" class="value phase-expansion">EXPANSION</span>
+      </div>
+      <div class="hud-pill">
+        <span class="label">BRIDGES</span>
+        <span id="hud-bridges" class="value">0 / 0</span>
+      </div>
+      <div class="hud-pill">
+        <span class="label">DEPTH PRESSURE</span>
+        <span id="hud-pressure" class="value">0%</span>
+      </div>
+    </div>
+
+    <div id="overlay" class="overlay visible">
+      <div class="panel">
+        <div class="badge">ABYSSAL TRENCH TELEMETRY</div>
+        <h1 id="overlay-title">NAUTILUS POLARISCOPE</h1>
+        <p id="overlay-desc">
+          Rotate cross-filters on chamber ballast rigs to highlight photoelastic stress lines
+          across transparent bridges. Adapt to <strong>Expansion</strong> and <strong>Contraction</strong>
+          thermal cycles before crushing depth gradients seal the trench.
+        </p>
+        <div class="controls-hint">
+          <span><strong>Click</strong> rig to rotate filter 45°</span>
+          <span><strong>Align</strong> both ends of a bridge to lock stress lines</span>
+        </div>
+        <button id="start-btn" type="button">INITIATE DIVE</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
