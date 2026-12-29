@@ -1,17 +1,27 @@
-# Nautilus Polariscope — Level 1 Playthrough & Verification
+# Nautilus Polariscope — Static Release
 
-## Overview
-- **Level 1**: `Intro: Two-Node Polariscope` (`960×540` logical canvas, `pressureRate: 0` — no active crushing depth gradients).
-- **Goal**: Rotate both rigs' cross-filters to `45°` (`baseAngle: 1` during `EXPANSION`), then mark the revealed stress line on the transparent bridge.
+## Playable Objective
+Coordinate chamber-ballast polariscope actions across abyssal trench vents to rotate cross-filters, highlight photoelastic stress lines in transparent bridges, and mark each stabilized bridge as ambient temperature cycles between **Expansion** and **Contraction** phases.
 
-## Verified Playthrough (from fresh load)
+## Controls
+- **Click rig** or **Space / E / Enter**: Rotate selected rig's cross-filter by `45°`
+- **Click bridge midpoint** or **M**: Mark revealed stress lines on an aligned bridge
+- **← / →** or **A / D**: Cycle rig selection
+- **R** or **RETRY**: Reset the current stage
+- **SOUND: ON / OFF**: Toggle Web Audio cues (visual equivalents remain active)
 
-| Step | Input | Observed Result |
-| --- | --- | --- |
-| 1. Fresh Load & Start | Click **INITIATE DIVE** | Overlay closes, `SECTOR 1 / 4`, `BRIDGES 0 / 1`, `DEPTH PRESSURE INACTIVE`, `TIME 0.0s`. First-interaction hint `"Click rig to rotate cross-filter 45°"` renders above Rig 0. |
-| 2. Incorrect Action (Near Miss / Premature Mark) | Click `(338, 270)` (2px outside Rig 0's `radius: 26`) or press `M` while unaligned | No rig rotates; `markRevealedBridge()` returns `false`. Bridge remains `idle` (`marked: false`). |
-| 3. Restart | Click **RETRY** or press `R` | `resetSector()` restores Rig 0 to `0°`, Rig 1 to `90°`, `bridge.aligned: false`, `bridge.marked: false`, `TIME 0.0s`, `PHASE EXPANSION`. |
-| 4. Winning Sequence | Click Rig 0 once (`0° → 45°`); click Rig 1 three times (`90° → 135° → 0° → 45°`); click bridge midpoint (or press `M`) | Bridge stress lines highlight `#72ffe3` (`aligned: true`), midpoint turns gold (`#ffd76e`), then `#72ffe3` checkmark (`marked: true`). Hint clears, HUD freezes, and `TRENCH ROUTE SECURED` overlay displays elapsed time. |
+## Winning Steps
+1. **Level 1 (`Intro: Two-Node Polariscope`)**:
+   - Rotate Rig 0 (`0° → 45°`) and Rig 1 (`90° → 45°`) to align the bridge's stress lines (`#72ffe3`).
+   - Click the bridge midpoint (or press `M`) to mark it, then click **NEXT: LEVEL 2**.
+2. **Level 2 (`Hadopelagic Gate`)**:
+   - Align and mark all 7 bridges before crushing depth gradients reach `100%`.
+   - During **Contraction**, connected rigs must be **orthogonal** (`90°` apart) rather than identical.
+   - Watch for **WARNING: DEPTH SURGE IMMINENT** (`2.5s`) before each **CRUSHING DEPTH SURGE ACTIVE** (`3.0s`, `2.2×` pressure rate).
 
-## Blockers
-- None found in `game.js` (`node --check game.js` exited with code `0`).
+## AI Assistance & Team Changes
+- Built with AI assistance for HTML5 Canvas rendering, state machine (`idle | selected | completed`), Web Audio synthesis, and Level 1/2 progression.
+- No debug overlays are present; all assets load via relative paths (`index.html`, `style.css`, `game.js`).
+
+## Open Issues
+- Live Chrome DevTools verification could not be automated because `DevToolsActivePort` (remote debugging) is not enabled on this machine.
