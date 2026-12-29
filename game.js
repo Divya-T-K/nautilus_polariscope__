@@ -8,6 +8,7 @@
   const startBtn = document.getElementById("start-btn");
   const nextBtn = document.getElementById("next-btn");
   const retryBtn = document.getElementById("retry-btn");
+  const muteBtn = document.getElementById("mute-btn");
 
   const hudSector = document.getElementById("hud-sector");
   const hudPhase = document.getElementById("hud-phase");
@@ -128,8 +129,61 @@
     selectedRig: -1,
     introHintDismissed: false,
     heldKeys: new Set(),
+    muted: false,
     surge: { phase: "recovery", timer: 0 } // recovery (6s) -> warning (2.5s) -> active (3s)
   };
+
+  let audioCtx = null;
+
+  function ensureAudio() {
+    if (state.muted) return null;
+    if (!audioCtx && typeof window !== "undefined") {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (Ctx) audioCtx = new Ctx();
+    }
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume().catch(() => {});
+    }
+    return audioCtx;
+  }
+
+  function playCue(type) {
+    if (state.muted) return;
+    const ctxAudio = ensureAudio();
+    if (!ctxAudio) return;
+
+    const now = ctxAudio.currentTime;
+    const osc = ctxAudio.createOscillator();
+    const gain = ctxAudio.createGain();
+    osc.connect(gain);
+    gain.connect(ctxAudio.destination);
+
+    if (type === "action") {
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(680, now + 0.07);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+      osc.start(now);
+      osc.stop(now + 0.08);
+    } else if (type === "warning") {
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(220, now);
+      osc.frequency.linearRampToValueAtTime(175, now + 0.18);
+      gain.gain.setValueAtTime(0.07, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+      osc.start(now);
+      osc.stop(now + 0.19);
+    } else if (type === "complete") {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(523.25, now);
+      osc.frequency.setValueAtTime(783.99, now + 0.1);
+      gain.gain.setValueAtTime(0.09, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+      osc.start(now);
+      osc.stop(now + 0.25);
+    }
+  }
 
   function loadSector(index) {
     const def = SECTORS[index];
@@ -286,6 +340,7 @@
     } else {
       nextBtn.classList.add("hidden");
     }
+    if (won) playCue("complete");
     overlay.classList.add("visible");
   }
 
@@ -374,6 +429,7 @@
       if (state.surge.phase === "recovery" && state.surge.timer >= cfg.recovery) {
         state.surge.phase = "warning";
         state.surge.timer = 0;
+        playCue("warning");
       } else if (state.surge.phase === "warning" && state.surge.timer >= cfg.warning) {
         state.surge.phase = "active";
         state.surge.timer = 0;
@@ -689,6 +745,7 @@
     const rig = state.rigs[state.selectedRig];
     rig.angleIdx = (rig.angleIdx + 1) % ANGLES.length;
     rig.pulse = 1;
+    playCue("action");
     updateBridgeStates();
     updateHud();
   }
@@ -705,6 +762,7 @@
       return false;
     }
     bridge.marked = true;
+    playCue("action");
     updateHud();
     return true;
   }
@@ -788,6 +846,10 @@
     loadSector(1);
     state.mode = "playing";
     overlay.classList.remove("visible");
+  });
+  muteBtn.addEventListener("click", () => {
+    state.muted = !state.muted;
+    muteBtn.textContent = state.muted ? "SOUND: OFF" : "SOUND: ON";
   });
   retryBtn.addEventListener("click", () => {
     if (state.mode === "menu") {
