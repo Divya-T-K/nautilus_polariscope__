@@ -234,12 +234,14 @@
     }
   }
 
-  function showEndOverlay(won) {
+  function showEndOverlay(won, reason) {
     state.mode = won ? "won" : "lost";
     overlayTitle.textContent = won ? "TRENCH ROUTE SECURED" : "CRUSHING DEPTH REACHED";
-    overlayDesc.innerHTML = won
-      ? "All abyssal polariscope sectors stabilized. Photoelastic stress lines held across every thermal cycle."
-      : "Depth gradients overwhelmed the unaligned bridges before the route could be locked.";
+    overlayDesc.innerHTML =
+      reason ||
+      (won
+        ? "All abyssal polariscope sectors stabilized. Photoelastic stress lines held across every thermal cycle."
+        : "Depth gradients overwhelmed the unaligned bridges before the route could be locked.");
     startBtn.textContent = "DIVE AGAIN";
     overlay.classList.add("visible");
   }
@@ -300,7 +302,12 @@
 
     if (markedCount === state.bridges.length) {
       updateHud();
-      if (state.sectorIndex + 1 < SECTORS.length) {
+      if (state.sectorIndex === 0) {
+        showEndOverlay(
+          true,
+          `Two-node polariscope aligned and bridge stress lines marked in ${state.time.toFixed(1)}s.`
+        );
+      } else if (state.sectorIndex + 1 < SECTORS.length) {
         loadSector(state.sectorIndex + 1);
       } else {
         showEndOverlay(true);
@@ -630,6 +637,14 @@
     const key = evt.key.toLowerCase();
     state.heldKeys.add(key);
 
+    if (key === "r" && state.mode !== "menu") {
+      evt.preventDefault();
+      resetSector();
+      state.mode = "playing";
+      overlay.classList.remove("visible");
+      return;
+    }
+
     if (state.mode !== "playing") return;
     if (key === " " || key === "e" || key === "enter") {
       evt.preventDefault();
@@ -646,9 +661,6 @@
         (b) => b.aligned && !b.marked && (state.selectedRig < 0 || b.a === state.selectedRig || b.b === state.selectedRig)
       );
       markRevealedBridge(targetBridge);
-    } else if (key === "r") {
-      evt.preventDefault();
-      resetSector();
     }
   });
 
