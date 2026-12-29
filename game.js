@@ -6,6 +6,7 @@
   const overlayTitle = document.getElementById("overlay-title");
   const overlayDesc = document.getElementById("overlay-desc");
   const startBtn = document.getElementById("start-btn");
+  const nextBtn = document.getElementById("next-btn");
   const retryBtn = document.getElementById("retry-btn");
 
   const hudSector = document.getElementById("hud-sector");
@@ -130,6 +131,9 @@
     state.time = 0;
     state.phase = "expansion";
     state.selectedRig = -1;
+    state.hoveredRig = -1;
+    state.particles = [];
+    state.heldKeys.clear();
     state.rigs = def.rigs.map((r, i) => ({
       id: i,
       x: r.x,
@@ -166,6 +170,9 @@
     state.time = 0;
     state.phase = "expansion";
     state.selectedRig = -1;
+    state.hoveredRig = -1;
+    state.particles = [];
+    state.heldKeys.clear();
     for (const rig of state.rigs) {
       rig.angleIdx = rig.resetAngleIdx;
       rig.state = rig.resetState;
@@ -243,6 +250,11 @@
         ? "All abyssal polariscope sectors stabilized. Photoelastic stress lines held across every thermal cycle."
         : "Depth gradients overwhelmed the unaligned bridges before the route could be locked.");
     startBtn.textContent = "DIVE AGAIN";
+    if (won && state.sectorIndex === 0 && SECTORS.length > 1) {
+      nextBtn.classList.remove("hidden");
+    } else {
+      nextBtn.classList.add("hidden");
+    }
     overlay.classList.add("visible");
   }
 
@@ -672,7 +684,16 @@
     state.heldKeys.clear();
   });
 
-  startBtn.addEventListener("click", startGame);
+  startBtn.addEventListener("click", () => {
+    nextBtn.classList.add("hidden");
+    startGame();
+  });
+  nextBtn.addEventListener("click", () => {
+    nextBtn.classList.add("hidden");
+    loadSector(1);
+    state.mode = "playing";
+    overlay.classList.remove("visible");
+  });
   retryBtn.addEventListener("click", () => {
     if (state.mode === "menu") {
       startGame();

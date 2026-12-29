@@ -194,7 +194,19 @@ body {
   margin-bottom: 22px;
 }
 
-#start-btn {
+.overlay-actions {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.hidden {
+  display: none !important;
+}
+
+#start-btn,
+#next-btn {
   appearance: none;
   border: none;
   border-radius: 999px;
