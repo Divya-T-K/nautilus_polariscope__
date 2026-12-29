@@ -16,6 +16,18 @@
   const ANGLES = [0, 45, 90, 135];
   const SECTORS = [
     {
+      name: "Intro: Two-Node Polariscope",
+      pressureRate: 0, // Later crushing depth gradients remain inactive in intro
+      cyclePeriod: 18,
+      rigs: [
+        { x: 310, y: 270, angle: 0 },
+        { x: 650, y: 270, angle: 2 }
+      ],
+      bridges: [
+        { a: 0, b: 1, baseAngle: 1 }
+      ]
+    },
+    {
       name: "Hadopelagic Gate",
       pressureRate: 0.022,
       cyclePeriod: 14,
@@ -104,7 +116,8 @@
       { x: 590, y: 528, phase: 3.1 },
       { x: 820, y: 524, phase: 4.5 }
     ],
-    hoveredRig: -1
+    hoveredRig: -1,
+    introHintDismissed: false
   };
 
   function loadSector(index) {
@@ -221,6 +234,9 @@
     state.phase = nextPhase;
 
     const alignedCount = updateBridgeStates();
+    if (state.sectorIndex === 0 && alignedCount === state.bridges.length) {
+      state.introHintDismissed = true;
+    }
     for (const b of state.bridges) {
       const target = b.aligned ? 1 : 0;
       b.glow += (target - b.glow) * Math.min(1, dt * 8);
@@ -372,10 +388,37 @@
     ctx.fillRect(0, canvas.height - h, canvas.width, h);
   }
 
+  function drawIntroHint() {
+    if (state.mode !== "playing" || state.sectorIndex !== 0 || state.introHintDismissed) return;
+    const rig = state.rigs[0];
+    if (!rig) return;
+
+    ctx.save();
+    ctx.font = "600 13px 'Segoe UI', system-ui, sans-serif";
+    ctx.textAlign = "center";
+    const text = "Click rig to rotate cross-filter 45°";
+    const tw = ctx.measureText(text).width;
+    const bx = rig.x - tw * 0.5 - 12;
+    const by = rig.y - 68;
+
+    ctx.fillStyle = "rgba(4, 16, 28, 0.9)";
+    ctx.strokeStyle = "rgba(110, 235, 255, 0.75)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, tw + 24, 28, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#e8fbff";
+    ctx.fillText(text, rig.x, by + 18);
+    ctx.restore();
+  }
+
   function render() {
     drawBackground();
     drawBridges();
     drawRigs();
+    drawIntroHint();
     drawDepthGradient();
   }
 
